@@ -217,3 +217,56 @@ pub fn run(a: Config) -> Result<Value> {
         json!({"status":"PASS","input_rows":input.ids.len(),"retained":input.ids.len(),"excluded":0,"failed":0,"clones":groups.len()}),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matrix_distance_cut_is_inclusive_at_binary64_boundary() {
+        let work = tempfile::tempdir().unwrap();
+        let input = work.path().join("matrix.json");
+        for decimal in ["0.19999999999999998", "0.12345678901234567"] {
+            let threshold = decimal.parse::<f64>().unwrap();
+            for (bits, clones) in [
+                (threshold.to_bits() - 1, 1),
+                (threshold.to_bits(), 1),
+                (threshold.to_bits() + 1, 2),
+            ] {
+                let distance = f64::from_bits(bits);
+                let matrix = format!(
+                    r#"{{"schema":"CT-matrix-1","kind":"distance","ids":["b","a"],"scope":{{"donor_id":"d","sample_id":"s","locus":"IGH"}},"provenance":"synthetic boundary test","matrix":[[0,{distance}],[{distance},0]]}}"#
+                );
+                std::fs::write(&input, matrix).unwrap();
+                let out = work.path().join(format!("out-{bits}"));
+                let result = run(Config {
+                    input: input.clone(),
+                    out: out.clone(),
+                    method: super::super::Method::HierarchicalV2,
+                    linkage: Some("average".into()),
+                    threshold: Some(threshold),
+                    clusters: None,
+                    clusters_per_component: None,
+                    max_iterations: None,
+                    max_rows: 2,
+                    max_input_bytes: 1024,
+                })
+                .unwrap();
+                assert_eq!(
+                    result["clones"], clones,
+                    "distance {distance}, cutoff {decimal}"
+                );
+                let diagnostics: Value =
+                    serde_json::from_slice(&std::fs::read(out.join("diagnostics.json")).unwrap())
+                        .unwrap();
+                assert_eq!(
+                    diagnostics["merges"][0]["height"]
+                        .as_f64()
+                        .unwrap()
+                        .to_bits(),
+                    bits
+                );
+            }
+        }
+    }
+}

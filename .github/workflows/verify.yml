@@ -1,0 +1,38 @@
+name: Verify ClonoTrace
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust and check architecture
+        run: |
+          test "$(uname -m)" = arm64
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Run locked tests and build the CLI
+        run: |
+          cargo test --workspace --locked
+          cargo build --workspace --bins --release --locked
+      - name: Check the bundled example
+        run: |
+          out=$(mktemp -d)
+          target/release/clonotrace assign --input examples/repertoire.tsv \
+            --out "$out/changeo" --method changeo --threshold .25
+          printf 'clone_id\n1\n1\n1\n2\n\n' > "$out/expected"
+          cut -f8 "$out/changeo/assignments.tsv" | diff -u "$out/expected" -

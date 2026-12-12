@@ -352,10 +352,12 @@ target/release/clonotrace cluster-matrix --input affinity.json \
   --out matrix-spectral --method spectral-v2 --clusters-per-component 2
 ```
 
-Distance thresholds use the caller's distance units and may exceed one; count
-cuts are also supported. Supplied affinities are used directly, without Gaussian
-conversion or sigma. Matrix inference is a single scalar work unit and has no
-`--threads` option. The 512-row limit remains absolute. A provenance field
+Distance thresholds use the caller's distance units and may exceed one. Matrix
+values and thresholds are rounded to binary64, and a merge at the threshold is
+included. Count cuts are also supported. Supplied affinities are used directly,
+without Gaussian conversion or sigma. Matrix inference is a single scalar work
+unit and has no `--threads` option. The 512-row limit remains absolute.
+A provenance field
 identifies a model; it does not validate that model biologically.
 
 ## Read the results
